@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FSOCIETY</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0c0c0c;
+            color: #00ff41;
+            font-family: 'Courier New', monospace;
+            padding: 15px;
+            line-height: 1.4;
+        }
+
+        .container {
+            max-width: 100%;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #333;
+        }
+
+        .title {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #00ff41;
+            margin-bottom: 5px;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #00ff41;
+            font-size: 0.9em;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px;
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 3px;
+            color: #00ff41;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+
+        .start-btn {
+            width: 100%;
+            padding: 12px;
+            background: #000;
+            border: 1px solid #00ff41;
+            border-radius: 3px;
+            color: #00ff41;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+
+        .start-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+            font-size: 0.8em;
+        }
+
+        .stat-item {
+            background: #000;
+            padding: 6px;
+            border: 1px solid #333;
+            border-radius: 3px;
+            text-align: center;
+        }
+
+        .status {
+            padding: 10px;
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 3px;
+            min-height: 150px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-size: 0.75em;
+        }
+
+        .log-entry {
+            margin-bottom: 3px;
+            word-break: break-all;
+        }
+
+        .log-time {
+            color: #666;
+        }
+
+        .success { color: #00ff41; }
+        .error { color: #ff4444; }
+        .warning { color: #ffaa00; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 class="title">FSOCIETY</h1>
+            <div>// Real HTTP Attack Simulator</div>
+        </div>
+
+        <div class="form-group">
+            <label for="targetUrl">TARGET URL:</label>
+            <input type="url" id="targetUrl" placeholder="https://httpbin.org/get" value="https://httpbin.org/get">
+        </div>
+
+        <div class="form-group">
+            <label for="method">HTTP METHOD:</label>
+            <select id="method">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="DELETE">DELETE</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="requestsNumber">REQUESTS COUNT:</label>
+            <input type="number" id="requestsNumber" value="50" min="1" max="500">
+        </div>
+
+        <div class="form-group">
+            <label for="concurrent">CONCURRENT REQUESTS:</label>
+            <input type="number" id="concurrent" value="5" min="1" max="20">
+        </div>
+
+        <button class="start-btn" id="startBtn">START HTTP ATTACK</button>
+
+        <div class="stats">
+            <div class="stat-item">
+                <div>Sent: <span id="sentCount">0</span></div>
+            </div>
+            <div class="stat-item">
+                <div>Success: <span id="successCount" class="success">0</span></div>
+            </div>
+            <div class="stat-item">
+                <div>Failed: <span id="failedCount" class="error">0</span></div>
+            </div>
+            <div class="stat-item">
+                <div>Active: <span id="activeCount">0</span></div>
+            </div>
+        </div>
+
+        <div class="status" id="status">
+            <div class="log-entry">
+                <span class="log-time">[SYSTEM]</span> <span class="success">HTTP Attack Simulator Ready</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class HTTPAttacker {
+            constructor() {
+                this.isRunning = false;
+                this.sent = 0;
+                this.success = 0;
+                this.failed = 0;
+                this.active = 0;
+                
+                this.elements = {
+                    startBtn: document.getElementById('startBtn'),
+                    targetUrl: document.getElementById('targetUrl'),
+                    method: document.getElementById('method'),
+                    requestsNumber: document.getElementById('requestsNumber'),
+                    concurrent: document.getElementById('concurrent'),
+                    status: document.getElementById('status'),
+                    sentCount: document.getElementById('sentCount'),
+                    successCount: document.getElementById('successCount'),
+                    failedCount: document.getElementById('failedCount'),
+                    activeCount: document.getElementById('activeCount')
+                };
+                
+                this.bindEvents();
+            }
+            
+            bindEvents() {
+                this.elements.startBtn.addEventListener('click', () => {
+                    if (this.isRunning) {
+                        this.stop();
+                    } else {
+                        this.start();
+                    }
+                });
+            }
+            
+            async start() {
+                const url = this.elements.targetUrl.value.trim();
+                const totalRequests = parseInt(this.elements.requestsNumber.value);
+                const concurrent = parseInt(this.elements.concurrent.value);
+                const method = this.elements.method.value;
+                
+                if (!url) {
+                    this.log('ERROR: Please enter target URL', 'error');
+                    return;
+                }
+                
+                if (!totalRequests || totalRequests < 1 || totalRequests > 500) {
+                    this.log('ERROR: Requests must be between 1-500', 'error');
+                    return;
+                }
+                
+                this.isRunning = true;
+                this.resetStats();
+                this.elements.startBtn.textContent = 'STOP ATTACK';
+                this.elements.startBtn.style.borderColor = '#ff4444';
+                
+                this.log(`Starting HTTP ${method} attack on: ${url}`, 'warning');
+                this.log(`Total requests: ${totalRequests}, Concurrent: ${concurrent}`, 'warning');
+                
+                await this.executeAttack(url, method, totalRequests, concurrent);
+                
+                this.stop();
+            }
+            
+            async executeAttack(url, method, totalRequests, concurrent) {
+                const batches = Math.ceil(totalRequests / concurrent);
+                
+                for (let batch = 0; batch < batches && this.isRunning; batch++) {
+                    const batchSize = Math.min(concurrent, totalRequests - this.sent);
+                    const promises = [];
+                    
+                    for (let i = 0; i < batchSize; i++) {
+                        promises.push(this.sendRequest(url, method, this.sent + i + 1));
+                        this.sent++;
+                        this.updateStats();
+                    }
+                    
+                    this.log(`Batch ${batch + 1}/${batches}: Sending ${batchSize} requests...`, 'warning');
+                    this.active += batchSize;
+                    this.updateStats();
+                    
+                    await Promise.allSettled(promises);
+                    
+                    this.active -= batchSize;
+                    this.updateStats();
+                    
+                    // Небольшая пауза между батчами
+                    if (this.isRunning && batch < batches - 1) {
+                        await this.delay(100);
+                    }
+                }
+            }
+            
+            async sendRequest(url, method, requestId) {
+                const startTime = Date.now();
+                
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 10000);
+                    
+                    const options = {
+                        method: method,
+                        signal: controller.signal,
+                        headers: {
+                            'User-Agent': 'FSOCIETY-Bot/2.0',
+                            'X-Request-ID': `fsociety-${requestId}-${Date.now()}`,
+                            'Accept': '*/*'
+                        }
+                    };
+                    
+                    if (method === 'POST' || method === 'PUT') {
+                        options.headers['Content-Type'] = 'application/json';
+                        options.body = JSON.stringify({
+                            attackId: requestId,
+                            timestamp: Date.now(),
+                            source: 'fsociety'
+                        });
+                    }
+                    
+                    const response = await fetch(url, options);
+                    clearTimeout(timeoutId);
+                    
+                    const responseTime = Date.now() - startTime;
+                    
+                    if (response.ok) {
+                        this.success++;
+                        this.log(`REQUEST ${requestId}: SUCCESS (${response.status}) - ${responseTime}ms`, 'success');
+                    } else {
+                        this.failed++;
+                        this.log(`REQUEST ${requestId}: FAILED (${response.status}) - ${responseTime}ms`, 'error');
+                    }
+                    
+                } catch (error) {
+                    this.failed++;
+                    const errorMsg = error.name === 'AbortError' ? 'TIMEOUT' : error.message;
+                    this.log(`REQUEST ${requestId}: ERROR - ${errorMsg}`, 'error');
+                }
+                
+                this.updateStats();
+            }
+            
+            stop() {
+                this.isRunning = false;
+                this.elements.startBtn.textContent = 'START HTTP ATTACK';
+                this.elements.startBtn.style.borderColor = '#00ff41';
+                this.log('Attack stopped', 'warning');
+                this.updateStats();
+            }
+            
+            resetStats() {
+                this.sent = 0;
+                this.success = 0;
+                this.failed = 0;
+                this.active = 0;
+                this.updateStats();
+            }
+            
+            updateStats() {
+                this.elements.sentCount.textContent = this.sent;
+                this.elements.successCount.textContent = this.success;
+                this.elements.failedCount.textContent = this.failed;
+                this.elements.activeCount.textContent = this.active;
+            }
+            
+            log(message, type = '') {
+                const time = new Date().toLocaleTimeString();
+                const logEntry = document.createElement('div');
+                logEntry.className = `log-entry ${type}`;
+                logEntry.innerHTML = `<span class="log-time">[${time}]</span> ${message}`;
+                this.elements.status.appendChild(logEntry);
+                this.elements.status.scrollTop = this.elements.status.scrollHeight;
+            }
+            
+            delay(ms) {
+                return new Promise(resolve => setTimeout(resolve, ms));
+            }
+        }
+        
+        // Инициализация при загрузке
+        document.addEventListener('DOMContentLoaded', () => {
+            const attacker = new HTTPAttacker();
+            
+            // Инициализация Telegram Web App
+            if (window.Telegram && Telegram.WebApp) {
+                Telegram.WebApp.ready();
+                Telegram.WebApp.expand();
+                attacker.log('TELEGRAM: Web App initialized', 'success');
+            }
+            
+            attacker.log('SYSTEM: HTTP Attack Simulator Ready', 'success');
+            attacker.log('WARNING: For educational purposes only!', 'warning');
+        });
+    </script>
+</body>
+</html>
